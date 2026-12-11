@@ -1,0 +1,6 @@
+name = "Bygg"
+defaultTargets = ["Bygg"]
+
+[[lean_lib]]
+name = "Bygg"
+roots = ["Bygg.Regler", "Bygg.Eksempler"]

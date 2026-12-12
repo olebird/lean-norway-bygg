@@ -3,4 +3,5 @@ defaultTargets = ["Bygg"]
 
 [[lean_lib]]
 name = "Bygg"
-roots = ["Bygg.Regler", "Bygg.Eksempler"]
+roots = ["Bygg.Generated.Checks"]
+globs = ["Bygg.+"]

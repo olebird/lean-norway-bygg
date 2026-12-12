@@ -1,0 +1,62 @@
+# A local plan, or one area of it, as tools/gen_lean.py reads it.
+# Each limit is a table: `value`, the bestemmelse it comes from (`ref`), its words (`quote`), and an optional `note`
+# for anything read into it. Leave a limit out when the plan sets none: Lean then checks nothing for it.
+
+id = "PlanID 79112 A 3"
+name = "Reguleringsplan for Sandnes sentrum, A 3 Boliger"
+kommune = "1108 Sandnes (originally 1102)"
+planid = "79112"
+adopted = "1982-07-07"
+last_changed = "2021-11-18"
+source = "https://prod01.elementscloud.no/publikum/Documents/ShowDocument/110e4f13-902c-4fdf-bd49-854934933dda/611067/1063029"
+read_by = "AI, not checked by a person"
+
+[uses] # dwelling | office | other
+value = ["dwelling"]
+ref = "§ 16"
+quote = "Kvartalene 1a, 1b ,1c ,1d , 1e , 1f , 2a , 2b , 2c , 6a , 6c , 6d , 6e , 6f , 6g , 6h , 6i , 7a , del av 7c , 11a , del av 11c , 17a , del av 17b , 17c , 17d , 17e , 19a , 19b , 19c ,og 19d skal nyttes til boliger."
+note = "Which plot lies in which block comes from the plan map. The exception for offices along Oalsgaten (bygningsrådets skjønn) is not modelled."
+
+[detached_only]
+value = true
+ref = "§ 17 b"
+quote = "Når ikke annet fremgår av planen eller reguleringsbestemmelsene, skal bebyggelsen være frittliggende i maks. 2 etasjer, med maksimal høyde fra ferdig terreng til gesims 7 m."
+
+[max_storeys]
+value = 2
+ref = "§ 17 b"
+quote = "skal bebyggelsen være frittliggende i maks. 2 etasjer"
+
+[max_eaves_mm]
+value = 7000
+ref = "§ 17 b"
+quote = "med maksimal høyde fra ferdig terreng til gesims 7 m."
+
+# No max_ridge_mm: the A 3 section sets no mønehøyde.
+
+[roofs] # gable (saltak) | hipped (valmtak) | flat | mono (pulttak)
+value = ["gable", "hipped"]
+ref = "§ 17 d"
+quote = "Nybygg utformes med saltak eller valmtak med takvinkel 15-45°."
+note = "The house only: § 17 d lets garages and sheds have other roofs."
+
+[pitch_deg] # from, to
+value = [15, 45]
+ref = "§ 17 d"
+quote = "Nybygg utformes med saltak eller valmtak med takvinkel 15-45°."
+
+[max_coverage_pct]
+value = 35
+ref = "§ 18"
+quote = "Bebyggelsens grunnflate skal ikke overskride 35 % av tomtens nettoareal."
+note = "The 1982 plan says grunnflate. It is read here as bebygd areal (TEK17 § 5-2), so this is a limit on %-BYA (TEK17 § 5-3). That reading is an interpretation."
+
+[garage_in_coverage] # when left out: true, as TEK17 § 5-2 counts every building on the plot
+value = false
+ref = "§ 18"
+quote = "Garasje kommer i tillegg, men må ikke overskride 40 m² grunnflate."
+
+[max_garage_m2]
+value = 40
+ref = "§ 18"
+quote = "Garasje kommer i tillegg, men må ikke overskride 40 m² grunnflate."

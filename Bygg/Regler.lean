@@ -1,15 +1,18 @@
 /-!
-# A building and the rules it must meet
+# A building, a local plan, and the rules a building must meet
 
-A pilot: can a building project be checked against Norwegian building rules in Lean? A building here is plain numbers
-(lengths in mm, areas in whole m², angles in whole degrees), and every rule is a `Prop` that Lean can decide by
-computing. The rules come from three sources, each quoted word for word in the docstring:
+A building is plain numbers: lengths in mm, areas in whole m², angles in whole degrees. A local plan is the set of limits
+it sets. Every rule is a `Prop` that Lean decides by computing.
 
-* TEK17, byggteknisk forskrift (`forskrift/2017-06-19-840`), https://lovdata.no/forskrift/2017-06-19-840
-* plan- og bygningsloven (`lov/2008-06-27-71`) § 29-4, https://lovdata.no/lov/2008-06-27-71/§29-4
-* Reguleringsplan for Sandnes sentrum, Sandnes kommune, PlanID 79112 (kommune 1108, originally 1102), vedtatt
-  07.07.1982, last changed 18.11.2021, A 3 Boliger §§ 16–18:
-  https://prod01.elementscloud.no/publikum/Documents/ShowDocument/110e4f13-902c-4fdf-bd49-854934933dda/611067/1063029
+This file is written by hand and is the same for every kommune:
+
+* the national rules, from TEK17 (byggteknisk forskrift, `forskrift/2017-06-19-840`,
+  https://lovdata.no/forskrift/2017-06-19-840) and plan- og bygningsloven (`lov/2008-06-27-71`) § 29-4
+  (https://lovdata.no/lov/2008-06-27-71/§29-4), each quoted word for word;
+* the plan rules as templates: "the building keeps within the plan's eaves height", whatever that height is.
+
+The numbers for a particular plan and a particular building are not here. They are written in `input/plans/*.toml` and
+`input/buildings/*.toml` and turned into Lean (`Bygg/Generated/`) by `tools/gen_lean.py`.
 
 The reading of each rule into Lean is AI-made (AI-checked, not checked by a person). Lean checks that a building's
 numbers meet the rules as written here; it does not check that these rules say what the law says.
@@ -64,38 +67,33 @@ structure Facade where
   eaves : Nat -- mm
   deriving Repr
 
-/-- The land use the plan map (plankart) of PlanID 79112 gives the plot's block (kvartal), § 2: A 1
-sentrumsbebyggelse, A 2 offentlige bygg, A 3 boliger, or anything else. The plan map decides it; it is an input here. -/
-inductive LandUse where
-  | centre | publicBuildings | housing | other
-  deriving DecidableEq, Repr
-
 /-- What the building is used for. -/
 inductive BuildingUse where
   | dwelling | office | other
   deriving DecidableEq, Repr
 
-/-- Roof shape. -/
+/-- Roof shape: saltak, valmtak, flatt tak, pulttak. -/
 inductive Roof where
   | gable | hipped | flat | mono
   deriving DecidableEq, Repr
 
-/-- A plot (tomt): its block label, the land use the plan gives it, and its net area (nettoareal) in whole m². -/
+/-- A plot (tomt): its label (block, gnr/bnr) and its net area (nettoareal) in whole m². -/
 structure Plot where
-  block : String
-  landUse : LandUse
+  label : String
   netArea : Nat -- m²
   deriving Repr
 
-/-- A building project on one plot. Heights are measured from the finished terrain's average level (TEK17 § 6-2).
-`footprint` is the house's bebygd areal (BYA, TEK17 § 5-2, NS 3940) without the garage, `garage` the garage's. -/
+/-- A building project on one plot. Heights are measured from the finished terrain's average level (TEK17 § 6-2):
+`eaves` is the highest gesimshøyde, `ridge` the mønehøyde. `footprint` is the house's bebygd areal (BYA, TEK17 § 5-2,
+NS 3940) without the garage, `garage` the garage's. -/
 structure Building where
   name : String
   plot : Plot
   use : BuildingUse
   detached : Bool -- frittliggende
   storeys : Nat -- etasjeantall, TEK17 § 6-1
-  eaves : Nat -- mm, highest gesimshøyde
+  eaves : Nat -- mm
+  ridge : Nat -- mm
   roof : Roof
   pitch : Nat -- degrees
   footprint : Nat -- m² BYA
@@ -106,11 +104,37 @@ structure Building where
   facades : List Facade
   deriving Repr
 
+/-! ## The local plan
+
+A plan, or one area of it, is the limits it sets. `none` means the plan sets no such limit, so nothing is checked.
+The words each limit comes from are in the generated plan's docstring. -/
+
+/-- The limits a local plan (kommuneplan or reguleringsplan, or one area of it) sets for a building:
+* `uses`: what the area may be used for (its arealformål);
+* `detachedOnly`: buildings must be frittliggende;
+* `maxStoreys`, `maxEaves`, `maxRidge`: etasjer, gesimshøyde and mønehøyde (mm);
+* `roofs`, `pitch`: the roof shapes allowed and the roof angle, from and to (degrees);
+* `maxCoverage`: prosent bebygd areal (%-BYA, TEK17 § 5-3); `garageInCoverage`: whether the garage counts in it;
+* `maxGarage`: the garage's largest BYA (m²). -/
+structure Plan where
+  id : String
+  uses : List BuildingUse
+  detachedOnly : Bool
+  maxStoreys : Option Nat
+  maxEaves : Option Nat
+  maxRidge : Option Nat
+  roofs : Option (List Roof)
+  pitch : Option (Nat × Nat)
+  maxCoverage : Option Nat
+  garageInCoverage : Bool
+  maxGarage : Option Nat
+  deriving Repr
+
 /-! ## The rules
 
 Each rule is an `abbrev`, so Lean sees through it to the comparisons of numbers inside, finds a `Decidable` instance
 for them, and `decide` can compute whether a building meets the rule. `∀ x ∈ list, ...` is decidable because a list
-is finite. -/
+is finite, and `∀ m ∈ limit, ...` because a limit (`Option`) is either one number or none. -/
 
 /-- TEK17 § 12-7 andre ledd bokstav a and b:
 
@@ -132,8 +156,8 @@ abbrev roomHeight (b : Building) : Prop :=
 
 Interpretation: for a stair inside one dwelling that is not straight, "kravet i bokstav h" is read as the internal
 width, 0,80 m + 0,10 m; the other reading is 0,90 m + 0,10 m. As written, bokstav h sets a fri høyde only for
-straight stairs, so a stair that is not straight has none here. The
-second ledd (hovedtrapper serving more than one dwelling) and the third (universell utforming) are not modelled. -/
+straight stairs, so a stair that is not straight has none here. The second ledd (hovedtrapper serving more than one
+dwelling) and the third (universell utforming) are not modelled. -/
 abbrev stair (b : Building) : Prop :=
   ∀ s ∈ b.stairs,
     s.tread ≥ 250 ∧
@@ -172,67 +196,52 @@ def requiredDistance (f : Facade) : Nat :=
 > nabogrense. Dersom byggverket har utstikkende bygningsdeler økes avstanden tilsvarende det bygningsdelen stikker mer
 > enn 1,0 m ut fra fasadelivet. (TEK17 § 6-3)
 
-This is the default rule only. Kommunen may approve less: pbl § 29-4 tredje ledd (the neighbour's written consent; a
-detached garage or other small building), and PlanID 79112 § 19 (bygningsrådet, down to 2,5 m). Lean models no
-discretion. -/
+This is the default rule only. A plan may set another distance ("Hvis ikke annet er bestemt i plan"), and kommunen may
+approve less: pbl § 29-4 tredje ledd (the neighbour's written consent; a detached garage or other small building).
+Lean models no discretion. -/
 abbrev boundaryDistance (b : Building) : Prop :=
   ∀ f ∈ b.facades, f.distance ≥ requiredDistance f
 
-/-- PlanID 79112 § 16 (A 3 Boliger, Innhold):
+/-- The plan's arealformål allows the building's use. -/
+abbrev planUse (p : Plan) (b : Building) : Prop :=
+  b.use ∈ p.uses
 
-> Kvartalene 1a, 1b ,1c ,1d , 1e , 1f , 2a , 2b , 2c , 6a , 6c , 6d , 6e , 6f , 6g , 6h , 6i , 7a , del av 7c ,
-> 11a , del av 11c , 17a , del av 17b , 17c , 17d , 17e , 19a , 19b , 19c ,og 19d skal nyttes til boliger.
+/-- The building keeps within the plan's form: frittliggende if required, and its etasjer, gesimshøyde and mønehøyde
+at most the plan's (TEK17 §§ 6-1 and 6-2 say how they are counted and measured). -/
+abbrev planShape (p : Plan) (b : Building) : Prop :=
+  (p.detachedOnly → b.detached = true) ∧
+  (∀ n ∈ p.maxStoreys, b.storeys ≤ n) ∧
+  (∀ h ∈ p.maxEaves, b.eaves ≤ h) ∧
+  (∀ h ∈ p.maxRidge, b.ridge ≤ h)
 
-Which block, and which part of 7c, 11c and 17b, is read from the plan map into `Plot.landUse`. The exception for
-offices and crafts along Oalsgaten (bygningsrådets skjønn) is not modelled. -/
-abbrev landUse (b : Building) : Prop :=
-  b.plot.landUse = .housing ∧ b.use = .dwelling
+/-- The roof is one of the shapes the plan allows, at an angle within its range. -/
+abbrev planRoof (p : Plan) (b : Building) : Prop :=
+  (∀ rs ∈ p.roofs, b.roof ∈ rs) ∧
+  (∀ r ∈ p.pitch, r.1 ≤ b.pitch ∧ b.pitch ≤ r.2)
 
-/-- PlanID 79112 § 17 b (A 3 Boliger, Utforming):
-
-> Når ikke annet fremgår av planen eller reguleringsbestemmelsene, skal bebyggelsen være frittliggende i maks. 2
-> etasjer, med maksimal høyde fra ferdig terreng til gesims 7 m.
-
-Etasjer are counted as TEK17 § 6-1 says, gesimshøyde measured as TEK17 § 6-2 says. The A 3 section sets no
-mønehøyde. -/
-abbrev heightAndStoreys (b : Building) : Prop :=
-  b.detached = true ∧ b.storeys ≤ 2 ∧ b.eaves ≤ 7000
-
-/-- PlanID 79112 § 17 d (A 3 Boliger, Utforming):
-
-> Nybygg utformes med saltak eller valmtak med takvinkel 15-45°.
-
-The house only; § 17 d lets garages and sheds have other roofs. -/
-abbrev roof (b : Building) : Prop :=
-  (b.roof = .gable ∨ b.roof = .hipped) ∧ 15 ≤ b.pitch ∧ b.pitch ≤ 45
-
-/-- PlanID 79112 § 18 (A 3 Boliger, Utnyttelse):
-
-> Bebyggelsens grunnflate skal ikke overskride 35 % av tomtens nettoareal.
-> Garasje kommer i tillegg, men må ikke overskride 40 m² grunnflate.
-
-The 1982 plan says "grunnflate". It is read here as bebygd areal (TEK17 § 5-2), so the first sentence is a limit on
-prosent bebygd areal (TEK17 § 5-3: "forholdet mellom bebygd areal etter § 5-2 og tomtearealet"). That reading is an
-interpretation. The ratio is compared exactly (`100 × BYA ≤ 35 × area`), without the rounding to whole numbers that
-§ 5-3 uses for writing %-BYA. -/
-abbrev coverage (b : Building) : Prop :=
-  100 * b.footprint ≤ 35 * b.plot.netArea ∧ b.garage ≤ 40
+/-- Prosent bebygd areal is at most the plan's (TEK17 § 5-3: "forholdet mellom bebygd areal etter § 5-2 og
+tomtearealet"), counting the garage if the plan says so, and the garage is at most the plan's size. The ratio is
+compared exactly (`100 × BYA ≤ % × area`), without the rounding to whole numbers that § 5-3 uses for writing %-BYA. -/
+abbrev planCoverage (p : Plan) (b : Building) : Prop :=
+  (∀ pct ∈ p.maxCoverage,
+    100 * (b.footprint + (if p.garageInCoverage then b.garage else 0)) ≤ pct * b.plot.netArea) ∧
+  (∀ g ∈ p.maxGarage, b.garage ≤ g)
 
 /-- All eight rules. -/
-abbrev meetsAll (b : Building) : Prop :=
+abbrev meetsAll (p : Plan) (b : Building) : Prop :=
   roomHeight b ∧ stair b ∧ railing b ∧ boundaryDistance b ∧
-  landUse b ∧ heightAndStoreys b ∧ roof b ∧ coverage b
+  planUse p b ∧ planShape p b ∧ planRoof p b ∧ planCoverage p b
 
 /-- Each rule by its source, and whether the building meets it. -/
-def report (b : Building) : List (String × Bool) :=
+def report (p : Plan) (b : Building) : List (String × Bool) :=
   [("TEK17 § 12-7 (2) romhøyde", decide (roomHeight b)),
    ("TEK17 § 12-14 (1) d, h, i trapp", decide (stair b)),
    ("TEK17 § 12-15 (2)–(4) rekkverk", decide (railing b)),
    ("pbl § 29-4 (2), TEK17 §§ 6-2, 6-3 avstand til nabogrense", decide (boundaryDistance b)),
-   ("PlanID 79112 § 16 arealformål boliger", decide (landUse b)),
-   ("PlanID 79112 § 17 b etasjer og gesimshøyde", decide (heightAndStoreys b)),
-   ("PlanID 79112 § 17 d takform og takvinkel", decide (roof b)),
-   ("PlanID 79112 § 18 utnyttelse (%-BYA), garasje", decide (coverage b))]
+   (p.id ++ ": arealformål", decide (planUse p b)),
+   (p.id ++ ": frittliggende, etasjer, gesims, møne", decide (planShape p b)),
+   (p.id ++ ": takform, takvinkel", decide (planRoof p b)),
+   (p.id ++ ": %-BYA, garasje", decide (planCoverage p b))]
 
 /-! ## A theorem about every building
 

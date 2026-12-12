@@ -1,0 +1,51 @@
+# A building project, as tools/gen_lean.py reads it. Made up: no real address is meant.
+# Lengths in mm, areas in whole m², angles in degrees. Heights from the finished terrain's average level (TEK17 § 6-2).
+
+name = "Enebolig, kvartal 19a"
+plan = "sandnes-79112-a3" # the plan area the plot lies in, from the plan map: a file in input/plans/
+use = "dwelling"          # dwelling | office | other
+detached = true           # frittliggende
+storeys = 2               # etasjer, TEK17 § 6-1
+eaves_mm = 6400           # highest gesimshøyde, TEK17 § 6-2 (1)
+ridge_mm = 8200           # mønehøyde, TEK17 § 6-2 (2)
+roof = "gable"            # gable (saltak) | hipped (valmtak) | flat | mono (pulttak)
+pitch_deg = 30
+footprint_m2 = 260        # BYA of the house without the garage, TEK17 § 5-2
+garage_m2 = 36            # BYA of the garage
+
+# use: permanent (varig opphold) | other
+rooms = [
+  { name = "stue", use = "permanent", height_mm = 2500 },
+  { name = "kjøkken", use = "permanent", height_mm = 2400 },
+  { name = "soverom 1", use = "permanent", height_mm = 2400 },
+  { name = "soverom 2", use = "permanent", height_mm = 2400 },
+  { name = "bad", use = "other", height_mm = 2300 },
+  { name = "bod", use = "other", height_mm = 2200 },
+]
+
+stairs = [
+  { name = "trapp til 2. etasje", internal = true, straight = true, width_mm = 900, headroom_mm = 2100, tread_mm = 260, railing_mm = 900 },
+]
+
+# drop_mm: the nivåforskjell below. Under 3,0 m no railing height is set.
+balconies = [
+  { name = "balkong mot vest", drop_mm = 3200, railing_mm = 1000 },
+  { name = "terrasse", drop_mm = 600, railing_mm = 0 },
+]
+
+# One per facade facing a nabogrense: distance from the facade, the longest part sticking out of it,
+# and the facade's average gesimshøyde (TEK17 §§ 6-2 (3), 6-3).
+facades = [
+  { boundary = "nord", distance_mm = 4500, projection_mm = 0, eaves_mm = 6400 },
+  { boundary = "øst", distance_mm = 4200, projection_mm = 600, eaves_mm = 6400 },
+  { boundary = "vest", distance_mm = 5000, projection_mm = 1500, eaves_mm = 6400 },
+]
+
+[plot]
+label = "kvartal 19a"
+net_area_m2 = 800
+
+[expect]
+# The rules this building breaks. Lean proves each of them broken and every other rule met; the build fails if not.
+# Rule names: roomHeight, stair, railing, boundaryDistance, planUse, planShape, planRoof, planCoverage.
+breaks = []
